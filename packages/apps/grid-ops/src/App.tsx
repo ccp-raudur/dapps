@@ -283,17 +283,27 @@ export default function App() {
       if (!watching) return
       running.current = true
       try {
-        const s = snap.data
-        const g = summarize(s)
+        let s = snap.data
+        let g = summarize(s)
+        // After any write, read the grid again so later steps see its new state
+        const reread = async () => {
+          const r = await snap.refetch()
+          if (!r.data) return false
+          s = r.data
+          g = summarize(s)
+          return true
+        }
         const at = new Date()
         if (prefs.auto) {
-          for (const id of planShed(g, prefs, at.getTime())) {
+          const shed = planShed(g, prefs, at.getTime())
+          for (const id of shed) {
             const ok = await run(
               { kind: 'switch', target: 'module', componentId: id, on: false },
               'auto shed',
             )
             if (!ok) return
           }
+          if (shed.length && !(await reread())) return
         }
         for (const r of rules) {
           const acts = ruleActions(r, s, g, prefs, at, lastFired.current[r.id])
@@ -306,6 +316,7 @@ export default function App() {
             }
           }
           lastFired.current[r.id] = firedAt(ok, r.cooldownSec, Date.now())
+          if (!(await reread())) return
         }
       } finally {
         running.current = false
