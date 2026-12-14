@@ -161,7 +161,7 @@ export const TEMPLATES: Template[] = [
   {
     key: 'fuel-saver',
     name: 'Low fuel saver',
-    blurb: 'When fuel lasts under 30 min, shed modules by the shed order.',
+    blurb: 'When fuel lasts under 30 min, shed modules until it lasts 30 min.',
     build: () => {
       const n = [
         start(),
@@ -179,7 +179,7 @@ export const TEMPLATES: Template[] = [
   {
     key: 'overload-guard',
     name: 'Overload guard',
-    blurb: 'When demand is above supply, shed by order until it fits.',
+    blurb: 'When demand is above supply, shed modules until it fits.',
     build: () => {
       const n = [
         start(),
@@ -197,7 +197,7 @@ export const TEMPLATES: Template[] = [
   {
     key: 'trip-recovery',
     name: 'Trip recovery',
-    blurb: 'If the grid trips, shed by order, then switch the grid back on.',
+    blurb: 'If the grid trips, shed modules, then switch the grid back on.',
     build: () => {
       const n = [
         start(),

@@ -97,7 +97,10 @@ export function summarize(s: ProjectedSnapshot): GridSummary {
 }
 
 export interface ShedSettings {
-  /** Module ids, highest priority first; modules not listed are never shed */
+  /**
+   * Module ids, highest priority first; modules not listed are never shed.
+   * Empty: see shedOrder (non-Firm modules, smallest first).
+   */
   priorities: string[]
   /** Also shed until the fuel lasts at least this many minutes; 0 = off */
   minFuelMinutes: number
@@ -109,13 +112,28 @@ export interface ShedSettings {
  * Which modules to switch off, lowest priority first, so the grid fits its
  * supply and (optionally) the fuel lasts long enough.
  */
+/**
+ * The shed order to use, highest priority (kept longest) first. With no order
+ * set, non-Firm modules only, biggest kept longest, so the smallest go first.
+ * Firm modules are shed only when the owner lists them.
+ */
+export function shedOrder(g: GridSummary, priorities: string[]): string[] {
+  if (priorities.length) return priorities
+  return g.modules
+    .filter((m) => !m.firm)
+    .sort((a, b) =>
+      a.powerReq < b.powerReq ? 1 : a.powerReq > b.powerReq ? -1 : 0,
+    )
+    .map((m) => m.id)
+}
+
 export function planShed(
   g: GridSummary,
   set: ShedSettings,
   nowMs: number,
 ): string[] {
   const byId = new Map(g.modules.map((m) => [m.id, m]))
-  const order = [...set.priorities]
+  const order = [...shedOrder(g, set.priorities)]
     .reverse()
     .map((id) => byId.get(id))
     .filter((m): m is ModuleRow => !!m && m.desiredOn && m.powerReq > 0n)
@@ -240,10 +258,17 @@ export function ruleActions(
   )
     return null
   if (!r.conditions.every((c) => conditionHolds(c, g, now))) return null
+  // A rule that watches fuel sheds until the fuel lasts that long, not only
+  // until demand fits supply.
+  const fuelTarget = Math.max(
+    shed.minFuelMinutes,
+    ...r.conditions.map((c) => (c.kind === 'fuelBelow' ? c.minutes : 0)),
+  )
+  const shedSet = { ...shed, minFuelMinutes: fuelTarget }
   const out: Action[] = []
   for (const a of r.actions) {
     if (a.kind === 'shed') {
-      for (const id of planShed(g, shed, now.getTime()))
+      for (const id of planShed(g, shedSet, now.getTime()))
         out.push({
           kind: 'switch',
           target: 'module',

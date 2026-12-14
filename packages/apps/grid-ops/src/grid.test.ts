@@ -6,6 +6,7 @@ import {
   planShed,
   type Rule,
   ruleActions,
+  shedOrder,
   summarize,
 } from './grid'
 
@@ -117,9 +118,13 @@ describe('planShed', () => {
     expect(
       planShed(g, { priorities: ['1'], minFuelMinutes: 0, firmOnly: false }, 0),
     ).toEqual(['1'])
+  })
+  it('with no order, sheds non-Firm modules only, smallest first', () => {
+    const g = summarize(snap())
+    expect(shedOrder(g, [])).toEqual(['2'])
     expect(
       planShed(g, { priorities: [], minFuelMinutes: 0, firmOnly: false }, 0),
-    ).toEqual([])
+    ).toEqual(['2'])
   })
   it('with firm only, counts and sheds firm modules only', () => {
     const g = summarize(snap())
@@ -172,6 +177,20 @@ describe('rules', () => {
       actions: [{ kind: 'switch' as const, target: 'main' as const, on: true }],
     }
     expect(ruleActions(r, snap(), g, shed, new Date(0), undefined)).toBeNull()
+  })
+  it('a low fuel rule sheds for fuel even when supply covers demand', () => {
+    // two modules: 90 MW used of 100, 60 min of fuel left
+    const s = snap({ modules: snap().modules.slice(0, 2) })
+    const g2 = summarize(s)
+    expect(g2.headroomMw > 0n).toBe(true)
+    const r: Rule = {
+      ...rule,
+      conditions: [{ kind: 'fuelBelow', minutes: 80 }],
+      actions: [{ kind: 'shed' }],
+    }
+    expect(ruleActions(r, s, g2, shed, new Date(0), undefined)).toEqual([
+      { kind: 'switch', target: 'module', componentId: '2', on: false },
+    ])
   })
   it('handles a time window across midnight', () => {
     const c = { kind: 'timeWindow' as const, from: '22:00', to: '06:00' }

@@ -36,6 +36,10 @@ export interface Targets {
   generators: string[]
   bays: string[]
   modules: string[]
+  /** Modules a shed may switch off, kept longest first; empty: nothing to shed */
+  shedOrder: string[]
+  /** The owner set a shed order (else non-Firm modules are used) */
+  ownOrder: boolean
 }
 
 export function conditionLabel(c: Condition): string {
@@ -52,7 +56,7 @@ export function conditionLabel(c: Condition): string {
 }
 
 export function actionLabel(a: RuleAction): string {
-  return a.kind === 'shed' ? 'Shed by order' : describe(a)
+  return a.kind === 'shed' ? 'Shed modules' : describe(a)
 }
 
 const labelOf = (d: FlowNodeData) =>
@@ -168,7 +172,7 @@ function palette(t: Targets): {
     ],
     actions: [
       {
-        label: 'Shed by order',
+        label: 'Shed modules',
         data: { kind: 'action', action: { kind: 'shed' } },
       },
       sw('main', undefined, true),
@@ -399,7 +403,11 @@ function Inspector({
       return (
         <div className="insp">
           <div className="fkind">DO</div>
-          <span className="muted small">{actionLabel(a)}. No settings.</span>
+          <span className="muted small">
+            {targets.shedOrder.length === 0
+              ? 'Nothing to shed: every module is Firm. Add modules to the shed order below.'
+              : `Switches off modules, last in the order first: ${[...targets.shedOrder].reverse().join(', ')}${targets.ownOrder ? '' : ' (no shed order set, so non-Firm modules, smallest first)'}. Stops when demand fits supply and, in a fuel rule, when the fuel lasts that long.`}
+          </span>
         </div>
       )
     const set = (n: RuleAction) => onChange({ kind: 'action', action: n })
@@ -507,7 +515,17 @@ export function FlowsPanel(props: {
     setDoc({ ...doc, flows: [...doc.flows, f] })
     setOpenId(f.id)
   }
-  const problems = open ? compileFlow(open).problems : []
+  const problems = open ? [...compileFlow(open).problems] : []
+  if (
+    open &&
+    targets.shedOrder.length === 0 &&
+    open.nodes.some(
+      (n) => n.data.kind === 'action' && n.data.action.kind === 'shed',
+    )
+  )
+    problems.push(
+      'Shed has nothing to switch off: every module is Firm. Add modules to the shed order.',
+    )
 
   return (
     <section className="panel flows">

@@ -20,6 +20,7 @@ import {
   type Rule,
   type RuleAction,
   ruleActions,
+  shedOrder,
   summarize,
   toNumber,
 } from './grid'
@@ -533,6 +534,8 @@ export default function App() {
               modules: prefs?.priorities.length
                 ? prefs.priorities
                 : g.modules.map((m) => m.id),
+              shedOrder: shedOrder(g, prefs?.priorities ?? []),
+              ownOrder: !!prefs?.priorities.length,
             }}
             saved={chainFlows.data ?? null}
             dirty={dirty}
@@ -776,7 +779,11 @@ function Modules(p: {
             <div className="row small">
               {rank < 0 ? (
                 <>
-                  <span className="muted">Never shed</span>
+                  <span className="muted">
+                    {prefs.priorities.length === 0 && !m.firm
+                      ? 'Shed if needed (no order set)'
+                      : 'Never shed'}
+                  </span>
                   <button
                     type="button"
                     onClick={() =>
@@ -807,7 +814,7 @@ function Modules(p: {
                       })
                     }
                   >
-                    Never shed
+                    Remove
                   </button>
                 </>
               )}
@@ -844,7 +851,8 @@ function Shed(p: {
     <section className="panel">
       <h2>Shedding</h2>
       <p className="muted">
-        Top of the shed order is kept longest.{' '}
+        Top of the shed order is kept longest. With no order set, non-Firm
+        modules are shed, smallest first.{' '}
         {plan.length
           ? `Would shed now: ${plan.join(', ')}.`
           : 'Nothing to shed now.'}
