@@ -156,9 +156,14 @@ export interface EntityLayout {
 /** @category Types */
 export interface EntityInventoryItem {
   typeId: string
+  /** Raw on-chain quantity; divide by 10^decimals for units */
   quantity: string
   /** Volume per unit */
   volume: string
+  /** Item variant, when the world keys items by variant */
+  variantId?: string
+  /** Decimals of `quantity`, when the world stores them (0 otherwise) */
+  decimals?: number
 }
 
 /** @category Types */

@@ -113,7 +113,18 @@ interface InventoryJson {
   used: string
 }
 interface LinkedTableNodeJson {
-  value: { quantity: string; volume: string }
+  // Older worlds: { quantity, volume }; newer: { quantity, unit_volume, decimals }
+  value: {
+    quantity: string
+    volume?: string
+    unit_volume?: string
+    decimals?: number | string
+  }
+}
+// Item key: a bare type id (older worlds) or a VariantKey { tenant, type_id, variant_id }
+interface VariantKeyJson {
+  type_id?: string
+  variant_id?: string
 }
 interface GenericModuleJson {
   type_id: string
@@ -439,15 +450,23 @@ function parseInventory(
     items: (table ?? []).flatMap((entry) => {
       const balance = (entry.value?.json as LinkedTableNodeJson | undefined)
         ?.value
-      return balance
-        ? [
-            {
-              typeId: String(entry.name.json),
-              quantity: balance.quantity,
-              volume: balance.volume,
-            },
-          ]
-        : []
+      if (!balance) return []
+      const key = entry.name.json as string | number | VariantKeyJson
+      const variant =
+        key && typeof key === 'object' ? (key as VariantKeyJson) : null
+      return [
+        {
+          typeId: variant ? String(variant.type_id ?? '') : String(key),
+          quantity: balance.quantity,
+          volume: balance.unit_volume ?? balance.volume ?? '0',
+          ...(variant?.variant_id != null && {
+            variantId: String(variant.variant_id),
+          }),
+          ...(balance.decimals != null && {
+            decimals: Number(balance.decimals),
+          }),
+        },
+      ]
     }),
   }
 }

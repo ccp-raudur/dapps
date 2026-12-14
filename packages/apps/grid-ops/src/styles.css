@@ -356,3 +356,47 @@ button.primary {
 .react-flow__handle {
   background: var(--accent);
 }
+.tabs {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+.tabs button.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.live-dot {
+  color: var(--ok);
+}
+.live-dot::before {
+  content: "\25CF  ";
+}
+table.inv {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin-top: 8px;
+}
+table.inv th,
+table.inv td {
+  text-align: left;
+  padding: 3px 4px;
+  border-bottom: 1px solid var(--line);
+}
+table.inv th {
+  color: var(--muted);
+  font-weight: 400;
+}
+table.inv .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+table.inv tr.changed td {
+  background: rgba(255, 122, 26, 0.12);
+}
+.up {
+  color: var(--ok);
+}
+.down {
+  color: var(--bad);
+}

@@ -321,6 +321,48 @@ describe('parseEntity', () => {
     })
   })
 
+  it('parses variant-keyed items with unit volume and decimals', () => {
+    const entity = parseEntity(
+      raw([
+        component(
+          '9',
+          'inventory::Inventory',
+          { type_id: '5', capacity: '100', used: '30' },
+          [
+            {
+              name: {
+                type: { repr: 'variant::VariantKey' },
+                json: { tenant: 't', type_id: '96715', variant_id: '172' },
+              } as never,
+              value: {
+                type: { repr: 'LinkedTableNode' },
+                json: {
+                  prev: null,
+                  next: null,
+                  value: {
+                    quantity: '592000000000',
+                    unit_volume: '311526',
+                    decimals: 9,
+                  },
+                },
+              },
+            },
+          ],
+        ),
+      ]),
+    )
+
+    expect(entity.inventories[0]?.items).toEqual([
+      {
+        typeId: '96715',
+        variantId: '172',
+        quantity: '592000000000',
+        volume: '311526',
+        decimals: 9,
+      },
+    ])
+  })
+
   it('skips inventory entries without a readable balance', () => {
     const entity = parseEntity(
       raw([

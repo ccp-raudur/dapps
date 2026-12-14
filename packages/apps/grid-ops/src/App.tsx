@@ -5,7 +5,14 @@ import {
 } from '@evefrontier/dapp-kit'
 import { useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react'
 import { useQuery } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import { buildOwnerTx, describe, resolveOwnerPath, suiBalance } from './chain'
 import { FlowsPanel } from './FlowEditor'
 import { buildSaveFlowsTx, loadFlows } from './flowStore'
@@ -24,6 +31,7 @@ import {
   summarize,
   toNumber,
 } from './grid'
+import { InventoryView } from './InventoryView'
 import {
   type LogEntry,
   loadLog,
@@ -53,7 +61,60 @@ function fmtLeft(ms: number): string {
 
 const explorer = (digest: string) => `https://suiscan.xyz/testnet/tx/${digest}`
 
-export default function App() {
+type View = 'grid' | 'inventory'
+const ViewContext = createContext<{
+  view: View
+  setView: (v: View) => void
+}>({ view: 'grid', setView: () => {} })
+
+function readView(): View {
+  return new URLSearchParams(window.location.search).get('view') === 'inventory'
+    ? 'inventory'
+    : 'grid'
+}
+
+/** Grid and Inventory tabs; the tab is kept in the URL (?view=inventory) */
+export default function Root() {
+  const [view, setViewState] = useState<View>(readView)
+  const setView = (v: View) => {
+    const url = new URL(window.location.href)
+    if (v === 'grid') url.searchParams.delete('view')
+    else url.searchParams.set('view', v)
+    window.history.replaceState(null, '', url)
+    setViewState(v)
+  }
+  return (
+    <ViewContext.Provider value={{ view, setView }}>
+      {view === 'inventory' ? <InventoryApp /> : <App />}
+    </ViewContext.Provider>
+  )
+}
+
+function InventoryApp() {
+  const { entity, loading, error } = useSmartObject()
+  if (loading && !entity)
+    return (
+      <Shell>
+        <p className="muted">Loading the creation…</p>
+      </Shell>
+    )
+  if (error || !entity)
+    return (
+      <Shell>
+        <p className="warn">
+          {error ??
+            'No creation selected. Open this from a creation, or add ?itemId=…&tenant=… to the URL.'}
+        </p>
+      </Shell>
+    )
+  return (
+    <Shell title={entity.metadata?.name || `Creation ${entity.key.id}`}>
+      <InventoryView />
+    </Shell>
+  )
+}
+
+function App() {
   const { entity, entityOwner, tenant, loading, error } = useSmartObject()
   const { isConnected, walletAddress, handleConnect } = useConnection()
   const client = useCurrentClient()
@@ -355,7 +416,7 @@ export default function App() {
   const gasSui = gas.data != null ? Number(gas.data) / MIST : null
 
   return (
-    <Shell title={entity.metadata?.name ?? `Creation ${entity.key.id}`}>
+    <Shell title={entity.metadata?.name || `Creation ${entity.key.id}`}>
       <Wallet
         isConnected={isConnected}
         address={walletAddress}
@@ -603,11 +664,30 @@ function Shell({
   title?: string
   children: React.ReactNode
 }) {
+  const { view, setView } = useContext(ViewContext)
   return (
     <main className="shell">
       <header>
-        <span className="brand">GRID OPS</span>
+        <span className="brand">
+          {view === 'inventory' ? 'INVENTORY' : 'GRID OPS'}
+        </span>
         {title && <span className="title">{title}</span>}
+        <nav className="tabs">
+          <button
+            type="button"
+            className={view === 'grid' ? 'on' : undefined}
+            onClick={() => setView('grid')}
+          >
+            Grid
+          </button>
+          <button
+            type="button"
+            className={view === 'inventory' ? 'on' : undefined}
+            onClick={() => setView('inventory')}
+          >
+            Inventory
+          </button>
+        </nav>
       </header>
       {children}
     </main>
