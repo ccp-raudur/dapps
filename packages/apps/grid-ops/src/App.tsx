@@ -129,6 +129,8 @@ export default function App() {
   const [doc, setDocState] = useState<FlowDoc>(EMPTY_DOC)
   const [dirty, setDirty] = useState(false)
   const [savingFlows, setSavingFlows] = useState(false)
+  // Bumped whenever the doc is replaced from outside the editor (load, revert)
+  const [flowsEpoch, setFlowsEpoch] = useState(0)
   const draftKey = creationId
     ? `grid-ops:${tenant}:${creationId}:flowsDraft`
     : null
@@ -142,6 +144,7 @@ export default function App() {
         if (d.baseRevision === base.revision) {
           setDocState(d.doc)
           setDirty(true)
+          setFlowsEpoch((e) => e + 1)
           return
         }
       }
@@ -150,6 +153,7 @@ export default function App() {
     }
     setDocState(base.doc ?? EMPTY_DOC)
     setDirty(false)
+    setFlowsEpoch((e) => e + 1)
   }, [draftKey, chainFlows.isSuccess, chainFlows.data?.revision])
   const setDoc = (d: FlowDoc) => {
     setDocState(d)
@@ -167,6 +171,7 @@ export default function App() {
     if (draftKey) localStorage.removeItem(draftKey)
     setDocState(chainFlows.data?.doc ?? EMPTY_DOC)
     setDirty(false)
+    setFlowsEpoch((e) => e + 1)
   }
 
   const addLog = useCallback(
@@ -509,6 +514,7 @@ export default function App() {
           )}
           <FlowsPanel
             doc={doc}
+            epoch={flowsEpoch}
             setDoc={setDoc}
             targets={{
               generators: s.generators.map((x) => x.generatorId.toString()),

@@ -480,6 +480,8 @@ function Inspector({
 
 export function FlowsPanel(props: {
   doc: FlowDoc
+  /** Changes when the doc was replaced from outside (load, revert): redraw the canvas */
+  epoch: number
   setDoc: (d: FlowDoc) => void
   targets: Targets
   saved: { revision: number; savedMs: number } | null
@@ -615,7 +617,12 @@ export function FlowsPanel(props: {
             <div className="small warn">{problems.join(' ')}</div>
           )}
           <ReactFlowProvider>
-            <Canvas flow={open} targets={targets} onChange={updateFlow} />
+            <Canvas
+              key={`${open.id}:${props.epoch}`}
+              flow={open}
+              targets={targets}
+              onChange={updateFlow}
+            />
           </ReactFlowProvider>
         </>
       ) : (
