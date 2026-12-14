@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   conditionHolds,
+  firedAt,
   type ProjectedSnapshot,
   planShed,
   type Rule,
@@ -176,5 +177,19 @@ describe('rules', () => {
     const c = { kind: 'timeWindow' as const, from: '22:00', to: '06:00' }
     expect(conditionHolds(c, g, new Date('2026-12-14T23:30:00Z'))).toBe(true)
     expect(conditionHolds(c, g, new Date('2026-12-14T12:00:00Z'))).toBe(false)
+  })
+})
+
+describe('firedAt', () => {
+  it('starts the cooldown only on success', () => {
+    expect(firedAt(true, 300, 1_000_000)).toBe(1_000_000)
+  })
+  it('retries a failed rule after 60 s, not after its whole cooldown', () => {
+    const t = firedAt(false, 300, 1_000_000)
+    // ruleActions waits cooldown (300 s) from t: so it may fire again at t + 300 s = now + 60 s
+    expect(t + 300_000 - 1_000_000).toBe(60_000)
+  })
+  it('keeps a short cooldown as it is', () => {
+    expect(firedAt(false, 30, 1_000_000)).toBe(1_000_000)
   })
 })

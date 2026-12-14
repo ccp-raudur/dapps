@@ -1,9 +1,8 @@
 // Local settings per creation, kept in the browser (localStorage).
-import type { Rule, ShedSettings } from './grid'
+import type { ShedSettings } from './grid'
 
 export interface Prefs extends ShedSettings {
   auto: boolean
-  rules: Rule[]
 }
 
 export interface LogEntry {
@@ -22,7 +21,6 @@ export const DEFAULT_PREFS: Prefs = {
   minFuelMinutes: 0,
   firmOnly: false,
   auto: false,
-  rules: [],
 }
 
 export function loadPrefs(tenant: string, creation: string): Prefs {

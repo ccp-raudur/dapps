@@ -254,3 +254,22 @@ export function ruleActions(
   }
   return out.length ? out : null
 }
+
+/** After a failed run, try again this soon at the earliest. */
+export const RETRY_AFTER_FAIL_MS = 60_000
+
+/**
+ * The "last fired" time to record after a rule ran. A full success starts the
+ * cooldown; a failure lets the rule try again after RETRY_AFTER_FAIL_MS (or
+ * its cooldown, if shorter), so one refusal neither blocks it for the whole
+ * cooldown nor asks the wallet every tick.
+ */
+export function firedAt(
+  ok: boolean,
+  cooldownSec: number,
+  nowMs: number,
+): number {
+  if (ok) return nowMs
+  const cooldownMs = (cooldownSec || 60) * 1000
+  return nowMs - Math.max(0, cooldownMs - RETRY_AFTER_FAIL_MS)
+}

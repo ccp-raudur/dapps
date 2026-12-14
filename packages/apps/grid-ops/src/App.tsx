@@ -13,6 +13,7 @@ import { compileDoc, EMPTY_DOC, type FlowDoc } from './flows'
 import {
   type Action,
   type Condition,
+  firedAt,
   type GridSummary,
   type ProjectedSnapshot,
   planShed,
@@ -272,7 +273,7 @@ export default function App() {
   useEffect(() => {
     const tick = async () => {
       if (running.current || !prefs || !snap.data || !owner.data) return
-      const rules = [...prefs.rules, ...compileDoc(doc)]
+      const rules = compileDoc(doc)
       const watching = prefs.auto || rules.some((r) => r.enabled)
       if (!watching) return
       running.current = true
@@ -292,10 +293,14 @@ export default function App() {
         for (const r of rules) {
           const acts = ruleActions(r, s, g, prefs, at, lastFired.current[r.id])
           if (!acts) continue
-          lastFired.current[r.id] = Date.now()
+          let ok = true
           for (const a of acts) {
-            if (!(await run(a, `rule: ${r.name}`))) break
+            if (!(await run(a, `rule: ${r.name}`))) {
+              ok = false
+              break
+            }
           }
+          lastFired.current[r.id] = firedAt(ok, r.cooldownSec, Date.now())
         }
       } finally {
         running.current = false
