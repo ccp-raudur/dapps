@@ -14,6 +14,8 @@ import {
 import { SuiGrpcClient } from '@mysten/sui/grpc'
 import { describe, expect, it } from 'vitest'
 import { buildOwnerTx, resolveOwnerPath, describe as say } from './chain'
+import { buildSaveFlowsTx, loadFlows } from './flowStore'
+import { compileDoc, fromTemplate, TEMPLATES } from './flows'
 import type { Action } from './grid'
 
 declare const process: { env: Record<string, string | undefined> }
@@ -58,6 +60,10 @@ describe.runIf(run)('owner actions on DEV', () => {
     const ids = await entities(`${core}::entity::Entity`, 400)
     console.log(`DEV entities: ${ids.length}`)
     let proven = 0
+    let prev: {
+      path: NonNullable<Awaited<ReturnType<typeof resolveOwnerPath>>>
+      wallet: string
+    } | null = null
     for (const id of ids) {
       if (proven >= 3) break
       const raw = await fetchEntity(id)
@@ -135,6 +141,43 @@ describe.runIf(run)('owner actions on DEV', () => {
         console.log(`  ${say(a)}: ${err ? `FAILED ${err}` : 'ok'}`)
         if (!err) ok++
       }
+      // Flows: save as the owner passes, save as someone else is refused, load reads.
+      const doc = {
+        v: 1 as const,
+        flows: TEMPLATES.map((t) =>
+          fromTemplate(t, { modules: [m.moduleId.toString()] }),
+        ),
+      }
+      expect(compileDoc(doc).length).toBeGreaterThan(0)
+      const save = buildSaveFlowsTx({ creation: id, path, doc, tenant: TENANT })
+      save.setSender(owner.walletAddress)
+      const sSim = await client.core.simulateTransaction({ transaction: save })
+      const sErr = sSim.FailedTransaction?.status.error?.message
+      console.log(`  save flows as owner: ${sErr ? `FAILED ${sErr}` : 'ok'}`)
+      if (!sErr) ok++
+      if (prev) {
+        // Another creation's owner, with their own cap, against this creation
+        const stranger = buildSaveFlowsTx({
+          creation: id,
+          path: prev.path,
+          doc,
+          tenant: TENANT,
+        })
+        stranger.setSender(prev.wallet)
+        const xSim = await client.core.simulateTransaction({
+          transaction: stranger,
+        })
+        const xErr = xSim.FailedTransaction?.status.error?.message ?? ''
+        console.log(
+          `  save flows as another owner: ${xErr ? `refused (${xErr.slice(0, 80)})` : 'ACCEPTED (bad)'}`,
+        )
+        expect(xErr).toMatch(/ENotOwner|abort/i)
+      }
+      prev = { path, wallet: owner.walletAddress }
+      const loaded = await loadFlows(client, id)
+      console.log(
+        `  load flows: revision ${loaded.revision}, ${loaded.doc ? loaded.doc.flows.length : 0} flows`,
+      )
       if (ok > 0) proven++
     }
     expect(proven).toBeGreaterThan(0)

@@ -1,0 +1,11 @@
+[package]
+name = "grid_flows"
+edition = "2024"
+
+[dependencies]
+# world-contracts core as DEV runs it: deploy record 0cb4676 (DEV 1.1.29), whose
+# Published.toml has dev core original 0xe0c6…cbaf, published-at 0xa873…7e0a (version 2).
+core = { git = "https://github.com/evefrontier/world-contracts.git", subdir = "contracts/core", rev = "0cb46766e1fd09796dc0fd878c3ff58a024fa67c" }
+
+[environments]
+dev = "4c78adac"

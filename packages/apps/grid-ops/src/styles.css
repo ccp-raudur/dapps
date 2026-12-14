@@ -233,3 +233,126 @@ details > summary {
 .rule {
   margin: 8px 0;
 }
+
+/* Flows */
+.row.between {
+  justify-content: space-between;
+}
+button.primary {
+  background: var(--accent);
+  color: #111;
+  font-weight: 700;
+  border-color: var(--accent);
+}
+.templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 6px;
+  margin: 8px 0;
+}
+.tpl {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+  padding: 8px;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+.tab.on {
+  border-color: var(--accent);
+}
+.flow-head {
+  margin: 6px 0;
+}
+.flow-area {
+  display: grid;
+  grid-template-columns: 170px 1fr 200px;
+  gap: 8px;
+  height: 420px;
+}
+@media (max-width: 760px) {
+  .flow-area {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .canvas {
+    height: 360px;
+  }
+}
+.palette,
+.inspector {
+  background: #111;
+  border: 1px solid var(--line);
+  padding: 6px;
+  overflow: auto;
+  display: grid;
+  gap: 4px;
+  align-content: start;
+}
+.pitem {
+  padding: 5px 6px;
+  border: 1px solid var(--line);
+  cursor: grab;
+  font-size: 12px;
+  background: #1a1a1a;
+}
+.pitem.cond {
+  border-left: 3px solid #4da3ff;
+}
+.pitem.act {
+  border-left: 3px solid var(--accent);
+}
+.canvas {
+  border: 1px solid var(--line);
+  background: #0e0e0e;
+  min-height: 300px;
+}
+.fkind {
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: var(--muted);
+}
+.fnode {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  background: #1a1a1a;
+  color: var(--text);
+  font-size: 12px;
+  min-width: 130px;
+}
+.fnode.start {
+  border-left: 3px solid var(--ok);
+}
+.fnode.cond {
+  border-left: 3px solid #4da3ff;
+}
+.fnode.act {
+  border-left: 3px solid var(--accent);
+}
+.fnode.sel {
+  outline: 1px solid var(--accent);
+}
+.insp {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+}
+.insp label {
+  display: grid;
+  gap: 2px;
+}
+.react-flow__controls button {
+  background: #1d1d1d;
+  border-color: var(--line);
+  fill: var(--text);
+}
+.react-flow__edge-path {
+  stroke: #777;
+}
+.react-flow__handle {
+  background: var(--accent);
+}

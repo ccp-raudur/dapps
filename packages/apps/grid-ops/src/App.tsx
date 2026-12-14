@@ -7,6 +7,9 @@ import { useCurrentClient, useDAppKit } from '@mysten/dapp-kit-react'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { buildOwnerTx, describe, resolveOwnerPath, suiBalance } from './chain'
+import { FlowsPanel } from './FlowEditor'
+import { buildSaveFlowsTx, loadFlows } from './flowStore'
+import { compileDoc, EMPTY_DOC, type FlowDoc } from './flows'
 import {
   type Action,
   type Condition,
@@ -116,6 +119,55 @@ export default function App() {
     refetchInterval: 60_000,
   })
 
+  // Flows: the creation's saved copy on chain, plus a local draft of edits
+  const chainFlows = useQuery({
+    queryKey: ['grid-ops', 'flows', creationId],
+    enabled: !!creationId,
+    queryFn: () => loadFlows(client, creationId as string),
+  })
+  const [doc, setDocState] = useState<FlowDoc>(EMPTY_DOC)
+  const [dirty, setDirty] = useState(false)
+  const [savingFlows, setSavingFlows] = useState(false)
+  const draftKey = creationId
+    ? `grid-ops:${tenant}:${creationId}:flowsDraft`
+    : null
+  useEffect(() => {
+    if (!draftKey || !chainFlows.isSuccess) return
+    const base = chainFlows.data
+    try {
+      const raw = localStorage.getItem(draftKey)
+      if (raw) {
+        const d = JSON.parse(raw) as { baseRevision: number; doc: FlowDoc }
+        if (d.baseRevision === base.revision) {
+          setDocState(d.doc)
+          setDirty(true)
+          return
+        }
+      }
+    } catch {
+      // ignore a broken draft
+    }
+    setDocState(base.doc ?? EMPTY_DOC)
+    setDirty(false)
+  }, [draftKey, chainFlows.isSuccess, chainFlows.data?.revision])
+  const setDoc = (d: FlowDoc) => {
+    setDocState(d)
+    setDirty(true)
+    if (draftKey)
+      localStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          baseRevision: chainFlows.data?.revision ?? 0,
+          doc: d,
+        }),
+      )
+  }
+  const revertFlows = () => {
+    if (draftKey) localStorage.removeItem(draftKey)
+    setDocState(chainFlows.data?.doc ?? EMPTY_DOC)
+    setDirty(false)
+  }
+
   const addLog = useCallback(
     (e: LogEntry) => {
       if (!creationId) return
@@ -178,11 +230,50 @@ export default function App() {
     ],
   )
 
+  const saveFlows = async () => {
+    const path = owner.data
+    if (!creationId || !path || !walletAddress) return
+    setSavingFlows(true)
+    try {
+      const tx = buildSaveFlowsTx({ creation: creationId, path, doc, tenant })
+      tx.setSenderIfNotSet(walletAddress)
+      const sim = await client.core.simulateTransaction({ transaction: tx })
+      if (sim.FailedTransaction)
+        throw new Error(
+          sim.FailedTransaction.status.error?.message ?? 'refused by the chain',
+        )
+      const res = await dAppKit.signAndExecuteTransaction({ transaction: tx })
+      if (res.FailedTransaction)
+        throw new Error(
+          res.FailedTransaction.status.error?.message ?? 'failed on chain',
+        )
+      const digest = res.Transaction.digest
+      addLog({ at: Date.now(), what: 'save flows', reason: 'manual', digest })
+      setToast({ ok: true, text: 'Flows saved on the creation', digest })
+      if (draftKey) localStorage.removeItem(draftKey)
+      setDirty(false)
+      await chainFlows.refetch()
+      await gas.refetch()
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      addLog({
+        at: Date.now(),
+        what: 'save flows',
+        reason: 'manual',
+        error: msg,
+      })
+      setToast({ ok: false, text: `Could not save flows. ${msg}` })
+    } finally {
+      setSavingFlows(false)
+    }
+  }
+
   // Auto shed and rules, while this page is open
   useEffect(() => {
     const tick = async () => {
       if (running.current || !prefs || !snap.data || !owner.data) return
-      const watching = prefs.auto || prefs.rules.some((r) => r.enabled)
+      const rules = [...prefs.rules, ...compileDoc(doc)]
+      const watching = prefs.auto || rules.some((r) => r.enabled)
       if (!watching) return
       running.current = true
       try {
@@ -198,7 +289,7 @@ export default function App() {
             if (!ok) return
           }
         }
-        for (const r of prefs.rules) {
+        for (const r of rules) {
           const acts = ruleActions(r, s, g, prefs, at, lastFired.current[r.id])
           if (!acts) continue
           lastFired.current[r.id] = Date.now()
@@ -212,7 +303,7 @@ export default function App() {
     }
     const t = setInterval(tick, AUTO_EVERY_MS)
     return () => clearInterval(t)
-  }, [prefs, snap.data, owner.data, run])
+  }, [prefs, doc, snap.data, owner.data, run])
 
   if (loading)
     return (
@@ -411,7 +502,23 @@ export default function App() {
               now={now}
             />
           )}
-          {prefs && <Rules s={s} prefs={prefs} setPrefs={setPrefs} />}
+          <FlowsPanel
+            doc={doc}
+            setDoc={setDoc}
+            targets={{
+              generators: s.generators.map((x) => x.generatorId.toString()),
+              bays: s.bays.map((x) => x.fuelBayId.toString()),
+              modules: prefs?.priorities.length
+                ? prefs.priorities
+                : g.modules.map((m) => m.id),
+            }}
+            saved={chainFlows.data ?? null}
+            dirty={dirty}
+            canSave={!!owner.data}
+            saving={savingFlows}
+            onSave={saveFlows}
+            onRevert={revertFlows}
+          />
 
           <details className="panel">
             <summary>Details and action log</summary>
@@ -763,247 +870,5 @@ function Shed(p: {
         </label>
       </div>
     </section>
-  )
-}
-
-const newRule = (): Rule => ({
-  id: Math.random().toString(36).slice(2),
-  name: 'New rule',
-  enabled: false,
-  conditions: [{ kind: 'fuelBelow', minutes: 30 }],
-  actions: [{ kind: 'shed' }],
-  cooldownSec: 60,
-})
-
-function Rules(p: {
-  s: ProjectedSnapshot
-  prefs: Prefs
-  setPrefs: (p: Prefs) => void
-}) {
-  const { prefs, setPrefs, s } = p
-  const update = (r: Rule) =>
-    setPrefs({
-      ...prefs,
-      rules: prefs.rules.map((x) => (x.id === r.id ? r : x)),
-    })
-  const targets: { label: string; action: (on: boolean) => RuleAction }[] = [
-    { label: 'Grid', action: (on) => ({ kind: 'switch', target: 'main', on }) },
-    ...s.generators.map((g) => ({
-      label: `Generator ${g.generatorId}`,
-      action: (on: boolean): RuleAction => ({
-        kind: 'switch',
-        target: 'generator',
-        componentId: g.generatorId.toString(),
-        on,
-      }),
-    })),
-    ...s.bays.map((b) => ({
-      label: `Fuel bay ${b.fuelBayId}`,
-      action: (on: boolean): RuleAction => ({
-        kind: 'switch',
-        target: 'fuelBay',
-        componentId: b.fuelBayId.toString(),
-        on,
-      }),
-    })),
-    ...s.modules.map((m) => ({
-      label: `Module ${m.moduleId}`,
-      action: (on: boolean): RuleAction => ({
-        kind: 'switch',
-        target: 'module',
-        componentId: m.moduleId.toString(),
-        on,
-      }),
-    })),
-  ]
-  return (
-    <details className="panel">
-      <summary>
-        Rules ({prefs.rules.filter((r) => r.enabled).length} on)
-      </summary>
-      <p className="muted">
-        When every condition holds, run the actions in order. Checked every 20 s
-        while this page is open; each action asks the wallet.
-      </p>
-      {prefs.rules.map((r) => (
-        <div className="card rule" key={r.id}>
-          <div className="row">
-            <input
-              value={r.name}
-              onChange={(e) => update({ ...r, name: e.target.value })}
-            />
-            <label>
-              <input
-                type="checkbox"
-                checked={r.enabled}
-                onChange={(e) => update({ ...r, enabled: e.target.checked })}
-              />{' '}
-              On
-            </label>
-            <button
-              type="button"
-              onClick={() =>
-                setPrefs({
-                  ...prefs,
-                  rules: prefs.rules.filter((x) => x.id !== r.id),
-                })
-              }
-            >
-              Delete
-            </button>
-          </div>
-          <div className="small">When</div>
-          {r.conditions.map((c, i) => (
-            <ConditionRow
-              key={`${r.id}-c${i}`}
-              c={c}
-              onChange={(nc) =>
-                update({
-                  ...r,
-                  conditions: nc
-                    ? r.conditions.map((x, j) => (j === i ? nc : x))
-                    : r.conditions.filter((_, j) => j !== i),
-                })
-              }
-            />
-          ))}
-          <button
-            type="button"
-            className="small"
-            onClick={() =>
-              update({
-                ...r,
-                conditions: [
-                  ...r.conditions,
-                  { kind: 'headroomBelow', mw: 0, firmOnly: false },
-                ],
-              })
-            }
-          >
-            + condition
-          </button>
-          <div className="small">Then</div>
-          {r.actions.map((a, i) => (
-            <div className="row small" key={`${r.id}-a${i}`}>
-              <span>{a.kind === 'shed' ? 'Shed by order' : describe(a)}</span>
-              <button
-                type="button"
-                onClick={() =>
-                  update({ ...r, actions: r.actions.filter((_, j) => j !== i) })
-                }
-              >
-                x
-              </button>
-            </div>
-          ))}
-          <div className="row small">
-            <select
-              value=""
-              onChange={(e) => {
-                const v = e.target.value
-                if (!v) return
-                const add: RuleAction =
-                  v === 'shed'
-                    ? { kind: 'shed' }
-                    : targets[Number(v.slice(1))].action(v[0] === '1')
-                update({ ...r, actions: [...r.actions, add] })
-              }}
-            >
-              <option value="">+ action</option>
-              <option value="shed">Shed by order</option>
-              {targets.flatMap((t, i) => [
-                <option key={`on${t.label}`} value={`1${i}`}>
-                  {t.label} on
-                </option>,
-                <option key={`off${t.label}`} value={`0${i}`}>
-                  {t.label} off
-                </option>,
-              ])}
-            </select>
-          </div>
-        </div>
-      ))}
-      <button
-        type="button"
-        onClick={() =>
-          setPrefs({ ...prefs, rules: [...prefs.rules, newRule()] })
-        }
-      >
-        Add rule
-      </button>
-    </details>
-  )
-}
-
-function ConditionRow({
-  c,
-  onChange,
-}: {
-  c: Condition
-  onChange: (c: Condition | null) => void
-}) {
-  const kinds: Record<Condition['kind'], Condition> = {
-    fuelBelow: { kind: 'fuelBelow', minutes: 30 },
-    headroomBelow: { kind: 'headroomBelow', mw: 0, firmOnly: false },
-    gridTripped: { kind: 'gridTripped' },
-    timeWindow: { kind: 'timeWindow', from: '22:00', to: '06:00' },
-  }
-  return (
-    <div className="row small">
-      <select
-        value={c.kind}
-        onChange={(e) => onChange(kinds[e.target.value as Condition['kind']])}
-      >
-        <option value="fuelBelow">Fuel lasts under (min)</option>
-        <option value="headroomBelow">Headroom under (MW)</option>
-        <option value="gridTripped">Grid tripped</option>
-        <option value="timeWindow">Time window (UTC)</option>
-      </select>
-      {c.kind === 'fuelBelow' && (
-        <input
-          type="number"
-          value={c.minutes}
-          onChange={(e) =>
-            onChange({ ...c, minutes: Number(e.target.value) || 0 })
-          }
-        />
-      )}
-      {c.kind === 'headroomBelow' && (
-        <>
-          <input
-            type="number"
-            value={c.mw}
-            onChange={(e) =>
-              onChange({ ...c, mw: Number(e.target.value) || 0 })
-            }
-          />
-          <label>
-            <input
-              type="checkbox"
-              checked={c.firmOnly}
-              onChange={(e) => onChange({ ...c, firmOnly: e.target.checked })}
-            />{' '}
-            Firm only
-          </label>
-        </>
-      )}
-      {c.kind === 'timeWindow' && (
-        <>
-          <input
-            type="time"
-            value={c.from}
-            onChange={(e) => onChange({ ...c, from: e.target.value })}
-          />
-          <input
-            type="time"
-            value={c.to}
-            onChange={(e) => onChange({ ...c, to: e.target.value })}
-          />
-        </>
-      )}
-      <button type="button" onClick={() => onChange(null)}>
-        x
-      </button>
-    </div>
   )
 }
